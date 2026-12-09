@@ -1,0 +1,97 @@
+pack: cis-docker
+rules:
+  - id: JNS-DOCKER-001
+    title: Container final stage runs as root
+    description: >-
+      Final Dockerfile stage does not switch to a non-root USER, increasing container
+      escape and host privilege escalation risk.
+    severity: high
+    resource_type: docker.stage
+    frameworks: ["CIS-Docker-4.1", "SOC2-CC6.1"]
+    remediation: "Create a dedicated non-root user and add 'USER <non-root-uid>' before ENTRYPOINT/CMD."
+    match:
+      all_of:
+        - field: is_final
+          op: equals
+          value: true
+        - field: runs_as_root
+          op: equals
+          value: true
+
+  - id: JNS-DOCKER-002
+    title: Base image uses mutable ':latest' or untagged reference
+    description: >-
+      FROM instruction uses ':latest' or omits a tag/digest, breaking build reproducibility
+      and exposing builds to unexpected upstream image changes.
+    severity: medium
+    resource_type: docker.from
+    frameworks: ["CIS-Docker-4.1", "OWASP-CICD-SEC-8"]
+    remediation: "Pin the base image to an explicit version tag and ideally a '@sha256:...' digest."
+    match:
+      field: is_unpinned_latest
+      op: equals
+      value: true
+
+  - id: JNS-DOCKER-003
+    title: Potential secret hardcoded in Dockerfile ENV or ARG
+    description: >-
+      ENV or ARG instruction sets a literal value for a credential-like variable name,
+      leaking secrets permanently into container image layers and history.
+    severity: critical
+    resource_type: docker.env
+    frameworks: ["CIS-Docker-4.10", "SOC2-CC6.1", "CWE-798"]
+    remediation: "Remove hardcoded secrets; use BuildKit '--mount=type=secret' or runtime secret injection."
+    match:
+      all_of:
+        - field: has_secret_name
+          op: equals
+          value: true
+        - field: has_hardcoded_value
+          op: equals
+          value: true
+
+  - id: JNS-DOCKER-004
+    title: Remote script piped directly into shell
+    description: >-
+      RUN instruction downloads a remote script via curl/wget and pipes it straight into a
+      shell without checksum or signature verification.
+    severity: high
+    resource_type: docker.run
+    frameworks: ["OWASP-CICD-SEC-8", "CWE-829"]
+    remediation: "Download artifacts explicitly, verify SHA-256 checksums or signatures, then execute."
+    match:
+      field: pipes_remote_to_shell
+      op: equals
+      value: true
+
+  - id: JNS-DOCKER-005
+    title: ADD instruction fetches remote URL
+    description: >-
+      Using ADD with an HTTP(S) URL skips checksum verification and prevents layer cleanup
+      of downloaded archives.
+    severity: medium
+    resource_type: docker.add
+    frameworks: ["CIS-Docker-4.9"]
+    remediation: "Use COPY for local files, or RUN curl/wget with checksum verification for remote assets."
+    match:
+      field: uses_remote_url
+      op: equals
+      value: true
+
+  - id: JNS-DOCKER-006
+    title: Final container stage missing HEALTHCHECK instruction
+    description: >-
+      Final stage does not define a HEALTHCHECK instruction, reducing runtime observability
+      for container orchestrators and Docker engines.
+    severity: low
+    resource_type: docker.stage
+    frameworks: ["CIS-Docker-4.6"]
+    remediation: "Add a lightweight HEALTHCHECK instruction (or waive in .janus.yaml for short-lived CLI containers)."
+    match:
+      all_of:
+        - field: is_final
+          op: equals
+          value: true
+        - field: has_healthcheck
+          op: equals
+          value: false

@@ -1,0 +1,15 @@
+.git/
+.github/
+.venv/
+.audit-venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+tests/
+fuzz/
+dist/
+build/
+*.egg-info/
+__pycache__/
+*.pyc
+*.sarif

@@ -1,0 +1,97 @@
+pack: owasp-cicd
+rules:
+  - id: JNS-GHA-001
+    title: Unpinned third-party GitHub Action
+    description: >-
+      GitHub Action is referenced by a mutable tag or branch instead of an immutable
+      40-character commit SHA, exposing the pipeline to supply-chain tag-hijacking attacks.
+    severity: high
+    resource_type: gha.step
+    frameworks: ["OWASP-CICD-SEC-8", "SOC2-CC8.1", "SLSA-Build-L2"]
+    remediation: "Pin the action to its full 40-character commit SHA (e.g., actions/checkout@<sha> # v4)."
+    match:
+      all_of:
+        - field: is_remote_action
+          op: equals
+          value: true
+        - field: is_sha_pinned
+          op: equals
+          value: false
+
+  - id: JNS-GHA-002
+    title: Missing top-level least-privilege permissions block
+    description: >-
+      Workflow does not declare an explicit top-level permissions block, relying on
+      repository defaults which may grant overly broad GITHUB_TOKEN scopes.
+    severity: high
+    resource_type: gha.workflow
+    frameworks: ["OWASP-CICD-SEC-2", "CIS-GHA-1.1", "SOC2-CC6.3"]
+    remediation: "Add top-level 'permissions: {}' (or 'permissions: read-all') and elevate scopes per job only."
+    match:
+      field: has_top_permissions
+      op: equals
+      value: false
+
+  - id: JNS-GHA-003
+    title: Overly broad write-all GITHUB_TOKEN permissions
+    description: >-
+      Workflow or job grants 'permissions: write-all', violating the principle of least
+      privilege and increasing blast radius if a runner or step is compromised.
+    severity: critical
+    resource_type: gha.workflow
+    frameworks: ["OWASP-CICD-SEC-2", "SOC2-CC6.3"]
+    remediation: "Replace 'write-all' with minimal explicit scopes (e.g., contents: read)."
+    match:
+      field: permissions_value
+      op: equals
+      value: write-all
+
+  - id: JNS-GHA-004
+    title: Dangerous pull_request_target checkout of untrusted PR head
+    description: >-
+      Job triggered by pull_request_target checks out the untrusted pull request head ref,
+      allowing arbitrary code execution with privileged base-repository secrets and tokens.
+    severity: critical
+    resource_type: gha.job
+    frameworks: ["OWASP-CICD-SEC-4", "CWE-829"]
+    remediation: "Use 'pull_request' instead of 'pull_request_target', or never check out PR head code in a privileged workflow."
+    match:
+      all_of:
+        - field: has_pull_request_target
+          op: equals
+          value: true
+        - field: checks_out_pr_head
+          op: equals
+          value: true
+
+  - id: JNS-GHA-005
+    title: Potential script injection via untrusted GitHub event expression
+    description: >-
+      Shell run step interpolates attacker-controlled github.event.* metadata directly
+      into the script body, enabling command injection via PR titles, branches, or comments.
+    severity: high
+    resource_type: gha.step
+    frameworks: ["OWASP-CICD-SEC-4", "CWE-78"]
+    remediation: "Pass untrusted expressions through an intermediate 'env:' variable and quote it in shell."
+    match:
+      field: has_untrusted_interpolation
+      op: equals
+      value: true
+
+  - id: JNS-GHA-006
+    title: actions/checkout persists Git credentials on disk
+    description: >-
+      actions/checkout defaults to persisting the GITHUB_TOKEN in .git/config, which can be
+      exfiltrated by subsequent build steps or compromised dependencies.
+    severity: medium
+    resource_type: gha.step
+    frameworks: ["OWASP-CICD-SEC-6", "CIS-GHA-1.2"]
+    remediation: "Set 'with: persist-credentials: false' on actions/checkout steps."
+    match:
+      all_of:
+        - field: is_checkout
+          op: equals
+          value: true
+        - field: persist_credentials
+          op: equals
+          value: true

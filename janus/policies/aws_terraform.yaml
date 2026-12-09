@@ -1,0 +1,92 @@
+pack: aws-tf
+rules:
+  - id: JNS-TF-001
+    title: AWS IAM policy grants wildcard permissions
+    description: >-
+      IAM policy allows '*' Action or '*' Resource, granting excessive privileges and
+      widening blast radius upon credential compromise.
+    severity: critical
+    resource_type: tf.aws_iam_policy
+    frameworks: ["CIS-AWS-1.16", "SOC2-CC6.3"]
+    remediation: "Scope IAM statements to specific actions and explicit resource ARNs."
+    match:
+      field: has_wildcard
+      op: equals
+      value: true
+
+  - id: JNS-TF-002
+    title: AWS Security Group exposes SSH/RDP or all ports to the internet
+    description: >-
+      Security group ingress permits 0.0.0.0/0 or ::/0 on sensitive administrative ports
+      (22, 3389) or all ports.
+    severity: critical
+    resource_type: tf.aws_security_group
+    frameworks: ["CIS-AWS-5.2", "CIS-AWS-5.3", "SOC2-CC6.6"]
+    remediation: "Restrict ingress CIDR blocks to corporate/VPN ranges or use AWS SSM Session Manager."
+    match:
+      field: exposes_admin_port_to_world
+      op: equals
+      value: true
+
+  - id: JNS-TF-003
+    title: AWS S3 bucket configured with public ACL
+    description: >-
+      S3 bucket or ACL resource uses 'public-read' or 'public-read-write', exposing bucket
+      objects directly to the public internet.
+    severity: high
+    resource_type: tf.aws_s3_bucket
+    frameworks: ["CIS-AWS-2.1.5", "SOC2-CC6.1"]
+    remediation: "Set 'acl = \"private\"' and attach aws_s3_bucket_public_access_block."
+    match:
+      field: is_public_acl
+      op: equals
+      value: true
+
+  - id: JNS-TF-004
+    title: AWS EBS volume is not encrypted at rest
+    description: >-
+      EBS volume does not set encrypted = true, leaving persistent block storage unencrypted
+      at rest.
+    severity: high
+    resource_type: tf.aws_ebs_volume
+    frameworks: ["CIS-AWS-2.2.1", "SOC2-CC6.1"]
+    remediation: "Set 'encrypted = true' and optionally specify a customer-managed KMS key."
+    match:
+      field: encrypted
+      op: equals
+      value: false
+
+  - id: JNS-TF-005
+    title: AWS RDS instance is publicly accessible or unencrypted
+    description: >-
+      RDS database instance is either publicly accessible from the internet or lacks storage
+      encryption at rest.
+    severity: high
+    resource_type: tf.aws_db_instance
+    frameworks: ["CIS-AWS-2.3.1", "CIS-AWS-2.3.2", "SOC2-CC6.1"]
+    remediation: "Set 'publicly_accessible = false' and 'storage_encrypted = true'."
+    match:
+      any_of:
+        - field: publicly_accessible
+          op: equals
+          value: true
+        - field: storage_encrypted
+          op: equals
+          value: false
+
+  - id: JNS-TF-006
+    title: AWS CloudTrail missing log file validation or KMS encryption
+    description: >-
+      CloudTrail trail does not enable tamper-evident log file validation or KMS encryption.
+    severity: medium
+    resource_type: tf.aws_cloudtrail
+    frameworks: ["CIS-AWS-3.2", "CIS-AWS-3.7", "SOC2-CC7.2"]
+    remediation: "Set 'enable_log_file_validation = true' and configure 'kms_key_id'."
+    match:
+      any_of:
+        - field: enable_log_file_validation
+          op: equals
+          value: false
+        - field: has_kms_key
+          op: equals
+          value: false

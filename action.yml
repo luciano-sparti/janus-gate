@@ -1,0 +1,33 @@
+name: "Janus Policy-as-Code Security Gate"
+description: "Evaluate GitHub Actions, Dockerfiles, Kubernetes manifests, and Terraform IaC against declarative YAML policies and emit SARIF 2.1.0."
+author: "Luciano Sparti"
+branding:
+  icon: "shield"
+  color: "purple"
+
+inputs:
+  target:
+    description: "Directory or file path to scan"
+    required: false
+    default: "."
+  config:
+    description: "Path to .janus.yaml configuration file"
+    required: false
+    default: ""
+  fail-on:
+    description: "Minimum severity to fail the gate (low, medium, high, critical)"
+    required: false
+    default: ""
+  sarif-out:
+    description: "Optional output path for SARIF 2.1.0 report"
+    required: false
+    default: "janus.sarif"
+
+runs:
+  using: "docker"
+  image: "Dockerfile"
+  args:
+    - "gate"
+    - "${{ inputs.target }}"
+    - "--sarif-out"
+    - "${{ inputs.sarif-out }}"
