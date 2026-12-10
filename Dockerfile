@@ -14,7 +14,8 @@ COPY janus ./janus
 
 RUN python -m venv /opt/venv \
     && /opt/venv/bin/pip install --upgrade pip setuptools \
-    && /opt/venv/bin/pip install .
+    && /opt/venv/bin/pip install . \
+    && /opt/venv/bin/pip uninstall -y pip setuptools wheel || true
 
 # Stage 2: Hardened non-root runtime image
 FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS runtime
@@ -28,7 +29,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/opt/venv/bin:${PATH}"
 
-RUN groupadd --gid 65532 janus \
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* /usr/local/lib/python3.12/site-packages/setuptools* /usr/local/lib/python3.12/site-packages/pip* \
+    && groupadd --gid 65532 janus \
     && useradd --uid 65532 --gid 65532 --shell /usr/sbin/nologin --no-create-home janus \
     && mkdir -p /workspace \
     && chown janus:janus /workspace
