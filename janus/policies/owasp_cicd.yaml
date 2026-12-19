@@ -9,6 +9,8 @@ rules:
     resource_type: gha.step
     frameworks: ["OWASP-CICD-SEC-8", "SOC2-CC8.1", "SLSA-Build-L2"]
     remediation: "Pin the action to its full 40-character commit SHA (e.g., actions/checkout@<sha> # v4)."
+    references:
+      - "https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions#using-third-party-actions"
     match:
       all_of:
         - field: is_remote_action
@@ -27,20 +29,24 @@ rules:
     resource_type: gha.workflow
     frameworks: ["OWASP-CICD-SEC-2", "CIS-GHA-1.1", "SOC2-CC6.3"]
     remediation: "Add top-level 'permissions: {}' (or 'permissions: read-all') and elevate scopes per job only."
+    references:
+      - "https://docs.github.com/en/actions/security-for-github-actions/security-guides/automatic-token-authentication#modifying-the-permissions-for-the-github_token"
     match:
       field: has_top_permissions
       op: equals
       value: false
 
   - id: JNS-GHA-003
-    title: Overly broad write-all GITHUB_TOKEN permissions
+    title: Overly broad write-all workflow GITHUB_TOKEN permissions
     description: >-
-      Workflow or job grants 'permissions: write-all', violating the principle of least
+      Workflow grants 'permissions: write-all', violating the principle of least
       privilege and increasing blast radius if a runner or step is compromised.
     severity: critical
     resource_type: gha.workflow
     frameworks: ["OWASP-CICD-SEC-2", "SOC2-CC6.3"]
     remediation: "Replace 'write-all' with minimal explicit scopes (e.g., contents: read)."
+    references:
+      - "https://owasp.org/www-project-top-10-ci-cd-security-risks/CICD-SEC-02-Inadequate-Identity-And-Access-Management"
     match:
       field: permissions_value
       op: equals
@@ -55,6 +61,8 @@ rules:
     resource_type: gha.job
     frameworks: ["OWASP-CICD-SEC-4", "CWE-829"]
     remediation: "Use 'pull_request' instead of 'pull_request_target', or never check out PR head code in a privileged workflow."
+    references:
+      - "https://securitylab.github.com/resources/github-actions-preventing-pwn-requests/"
     match:
       all_of:
         - field: has_pull_request_target
@@ -73,6 +81,8 @@ rules:
     resource_type: gha.step
     frameworks: ["OWASP-CICD-SEC-4", "CWE-78"]
     remediation: "Pass untrusted expressions through an intermediate 'env:' variable and quote it in shell."
+    references:
+      - "https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions#understanding-the-risk-of-script-injections"
     match:
       field: has_untrusted_interpolation
       op: equals
@@ -87,6 +97,8 @@ rules:
     resource_type: gha.step
     frameworks: ["OWASP-CICD-SEC-6", "CIS-GHA-1.2"]
     remediation: "Set 'with: persist-credentials: false' on actions/checkout steps."
+    references:
+      - "https://github.com/actions/checkout#usage"
     match:
       all_of:
         - field: is_checkout
@@ -95,3 +107,71 @@ rules:
         - field: persist_credentials
           op: equals
           value: true
+
+  - id: JNS-GHA-007
+    title: Overly broad write-all job-level GITHUB_TOKEN permissions
+    description: >-
+      Job explicitly grants 'permissions: write-all', overriding least-privilege workflow
+      defaults and granting write access to all repository scopes.
+    severity: critical
+    resource_type: gha.job
+    frameworks: ["OWASP-CICD-SEC-2", "SOC2-CC6.3"]
+    remediation: "Grant only the minimal per-job permissions needed (e.g., contents: read)."
+    references:
+      - "https://owasp.org/www-project-top-10-ci-cd-security-risks/CICD-SEC-02-Inadequate-Identity-And-Access-Management"
+    match:
+      field: permissions_value
+      op: equals
+      value: write-all
+
+  - id: JNS-GHA-008
+    title: Unpinned docker:// container action reference
+    description: >-
+      Step executes a remote 'docker://' container action without pinning an immutable
+      '@sha256:...' image digest.
+    severity: high
+    resource_type: gha.step
+    frameworks: ["OWASP-CICD-SEC-8", "SLSA-Build-L2"]
+    remediation: "Pin docker:// action references to an explicit '@sha256:<64-hex-digest>'."
+    references:
+      - "https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions#using-third-party-actions"
+    match:
+      all_of:
+        - field: is_docker_action
+          op: equals
+          value: true
+        - field: is_docker_pinned
+          op: equals
+          value: false
+
+  - id: JNS-GHA-009
+    title: Job executes on a self-hosted runner
+    description: >-
+      Job targets a 'self-hosted' runner. Persistent self-hosted runners carry heightened
+      risk of lateral movement and secret persistence across untrusted builds.
+    severity: medium
+    resource_type: gha.job
+    frameworks: ["OWASP-CICD-SEC-7", "CIS-GHA-2.1"]
+    remediation: "Prefer ephemeral GitHub-hosted runners or isolated single-use JIT self-hosted runners."
+    references:
+      - "https://docs.github.com/en/actions/hosting-your-own-runners/managing-self-hosted-runners/about-self-hosted-runners#self-hosted-runner-security"
+    match:
+      field: uses_self_hosted_runner
+      op: equals
+      value: true
+
+  - id: JNS-GHA-010
+    title: Bulk secret exposure via toJSON(secrets)
+    description: >-
+      Step passes 'toJSON(secrets)' into shell or environment context, exposing every
+      repository and environment secret to that step and its child processes.
+    severity: critical
+    resource_type: gha.step
+    frameworks: ["OWASP-CICD-SEC-6", "SOC2-CC6.1", "CWE-200"]
+    remediation: "Pass only the exact individual secrets required (e.g., secrets.DEPLOY_TOKEN)."
+    references:
+      - "https://owasp.org/www-project-top-10-ci-cd-security-risks/CICD-SEC-06-Insufficient-Credential-Hygiene"
+    match:
+      field: exposes_all_secrets
+      op: equals
+      value: true

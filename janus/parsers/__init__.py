@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from fnmatch import fnmatch
 from pathlib import Path
 
 from ..models import Resource
+from .compose import parse_compose
 from .dockerfile import parse_dockerfile
 from .gha import parse_gha
 from .k8s import parse_k8s
@@ -12,7 +14,19 @@ from .terraform import parse_terraform
 
 
 def _is_excluded(rel_path: Path, excludes: tuple[str, ...]) -> bool:
-    return any(part in excludes for part in rel_path.parts)
+    rel_str = rel_path.as_posix().lstrip("./")
+    for pattern in excludes:
+        pat = pattern.replace("\\", "/").lstrip("./")
+        if not pat:
+            continue
+        if pat in rel_path.parts:
+            return True
+        if fnmatch(rel_str, pat):
+            return True
+        trimmed = pat.rstrip("/")
+        if trimmed and (rel_str == trimmed or rel_str.startswith(trimmed + "/")):
+            return True
+    return False
 
 
 _NON_DOCKERFILE_SUFFIXES = {
@@ -29,20 +43,27 @@ _NON_DOCKERFILE_SUFFIXES = {
 }
 
 
-def _classify_file(rel_path: Path) -> str | None:
-    parts = [p.lower() for p in rel_path.parts]
-    name = rel_path.name.lower()
+def _is_compose_filename(name: str) -> bool:
+    if not name.endswith((".yml", ".yaml")):
+        return False
+    return (
+        name in ("docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml")
+        or name.startswith("docker-compose.")
+        or name.startswith("compose.")
+    )
+
+
+def _classify_file(path: Path) -> str | None:
+    parts = [p.lower() for p in path.parts]
+    name = path.name.lower()
 
     if (
         name == "dockerfile"
         or name.endswith(".dockerfile")
-        or (
-            name.startswith("dockerfile.")
-            and rel_path.suffix.lower() not in _NON_DOCKERFILE_SUFFIXES
-        )
+        or (name.startswith("dockerfile.") and path.suffix.lower() not in _NON_DOCKERFILE_SUFFIXES)
     ):
         return "dockerfile"
-    if rel_path.suffix.lower() == ".tf":
+    if path.suffix.lower() == ".tf":
         return "terraform"
     if (
         len(parts) >= 3
@@ -51,6 +72,8 @@ def _classify_file(rel_path: Path) -> str | None:
         and name.endswith((".yml", ".yaml"))
     ):
         return "gha"
+    if _is_compose_filename(name):
+        return "compose"
     if name.endswith((".yml", ".yaml")) and not name.startswith(".janus"):
         return "k8s"
     return None
@@ -72,7 +95,8 @@ def scan_path(target: Path, excludes: tuple[str, ...]) -> tuple[int, list[Resour
         if target.is_dir() and _is_excluded(rel, excludes):
             continue
 
-        kind = _classify_file(rel)
+        # Classify against full resolved path so single-file/direct-dir GHA scans work
+        kind = _classify_file(path)
         if kind is None:
             continue
 
@@ -85,6 +109,10 @@ def scan_path(target: Path, excludes: tuple[str, ...]) -> tuple[int, list[Resour
                 extracted = parse_terraform(content, rel_str)
             elif kind == "gha":
                 extracted = parse_gha(content, rel_str)
+            elif kind == "compose":
+                extracted = parse_compose(content, rel_str)
+                if not extracted:
+                    continue
             else:
                 extracted = parse_k8s(content, rel_str)
                 if not extracted:

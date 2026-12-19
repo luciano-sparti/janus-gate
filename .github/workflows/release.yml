@@ -85,6 +85,17 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Verify package version matches git tag
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          python -c '
+          import os, janus
+          expected = os.environ["TAG_NAME"].lstrip("v")
+          assert janus.__version__ == expected, f"Version mismatch: janus.__version__={janus.__version__!r} != tag {expected!r}"
+          print(f"Verified janus.__version__ == {expected}")
+          '
+
       - name: Build sdist and wheel
         run: |
           python -m pip install --upgrade pip build twine

@@ -60,10 +60,18 @@ def render_terminal(
                 + (f" — {w.reason}" if w.reason else "")
             )
 
+    if result.expiring_soon_waivers:
+        out.print("\n[bold yellow]Waivers Expiring Soon:[/bold yellow]")
+        for w in result.expiring_soon_waivers:
+            out.print(
+                f"  • [bold]{w.rule_id}[/bold] ({w.path}) expires on [yellow]{w.expires}[/yellow]"
+                + (f" — {w.reason}" if w.reason else "")
+            )
+
     if result.active_findings:
         table = Table(title="Policy Violations", show_lines=True, header_style="bold magenta")
         table.add_column("Severity", width=10)
-        table.add_column("Rule ID", style="bold", width=15)
+        table.add_column("Rule ID", style="bold", width=16)
         table.add_column("Location", style="cyan")
         table.add_column("Finding & Remediation")
         table.add_column("Frameworks", style="dim")
@@ -75,6 +83,8 @@ def render_terminal(
             detail = f"[bold]{f.title}[/bold]"
             if f.remediation:
                 detail += f"\n[dim]Fix: {f.remediation}[/dim]"
+            if f.references:
+                detail += f"\n[dim]Ref: {f.references[0]}[/dim]"
             frameworks = ", ".join(f.frameworks)
             table.add_row(sev_badge, f.rule_id, location, detail, frameworks)
 
@@ -88,6 +98,11 @@ def render_terminal(
         for f in result.waived_findings:
             reason = f" — {f.waiver_reason}" if f.waiver_reason else ""
             out.print(f"  [dim]• {f.rule_id} at {f.file_path}:{f.line}{reason}[/dim]")
+
+    if result.unused_waivers:
+        out.print(f"\n[yellow]Unused waivers ({len(result.unused_waivers)}):[/yellow]")
+        for w in result.unused_waivers:
+            out.print(f"  [yellow]• {w.rule_id} ({w.path}) matched 0 findings[/yellow]")
 
     if result.parse_errors:
         out.print(f"\n[yellow]Parse warnings ({len(result.parse_errors)}):[/yellow]")

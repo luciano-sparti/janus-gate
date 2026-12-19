@@ -9,6 +9,8 @@ rules:
     resource_type: k8s.container
     frameworks: ["CIS-K8s-5.2.1", "SOC2-CC6.1", "NSA-CISA-K8s"]
     remediation: "Set 'securityContext.privileged: false' and drop unnecessary Linux capabilities."
+    references:
+      - "https://kubernetes.io/docs/concepts/security/pod-security-standards/#baseline"
     match:
       field: privileged
       op: equals
@@ -23,6 +25,8 @@ rules:
     resource_type: k8s.container
     frameworks: ["CIS-K8s-5.2.6", "NSA-CISA-K8s"]
     remediation: "Set 'securityContext.runAsNonRoot: true' at the pod or container level."
+    references:
+      - "https://kubernetes.io/docs/concepts/security/pod-security-standards/#restricted"
     match:
       field: run_as_non_root
       op: equals
@@ -37,6 +41,8 @@ rules:
     resource_type: k8s.container
     frameworks: ["CIS-K8s-5.2.5", "NSA-CISA-K8s"]
     remediation: "Set 'securityContext.allowPrivilegeEscalation: false'."
+    references:
+      - "https://kubernetes.io/docs/concepts/security/pod-security-standards/#restricted"
     match:
       field: allow_privilege_escalation
       op: equals
@@ -51,6 +57,8 @@ rules:
     resource_type: k8s.pod
     frameworks: ["CIS-K8s-5.2.2", "CIS-K8s-5.2.3", "CIS-K8s-5.2.4"]
     remediation: "Remove hostNetwork, hostPID, and hostIPC (or explicitly set them to false)."
+    references:
+      - "https://kubernetes.io/docs/concepts/security/pod-security-standards/#baseline"
     match:
       field: host_namespace_shared
       op: equals
@@ -65,6 +73,8 @@ rules:
     resource_type: k8s.container
     frameworks: ["CIS-K8s-5.2.12", "SOC2-A1.2"]
     remediation: "Define 'resources.limits.cpu' and 'resources.limits.memory' on every container."
+    references:
+      - "https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/"
     match:
       field: has_resource_limits
       op: equals
@@ -79,7 +89,89 @@ rules:
     resource_type: k8s.rbac
     frameworks: ["CIS-K8s-5.1.3", "SOC2-CC6.3"]
     remediation: "Enumerate the exact API resources and minimal verbs required instead of '*'."
+    references:
+      - "https://kubernetes.io/docs/concepts/security/rbac-good-practices/"
     match:
       field: has_wildcard_permissions
+      op: equals
+      value: true
+
+  - id: JNS-K8S-007
+    title: Container root filesystem is not read-only
+    description: >-
+      Container does not set securityContext.readOnlyRootFilesystem=true, allowing attackers
+      to drop binaries or tamper with scripts at runtime.
+    severity: medium
+    resource_type: k8s.container
+    frameworks: ["CIS-K8s-5.2.11", "NSA-CISA-K8s"]
+    remediation: "Set 'securityContext.readOnlyRootFilesystem: true' and mount emptyDir for writable temp dirs."
+    references:
+      - "https://kubernetes.io/docs/tasks/configure-pod-container/security-context/"
+    match:
+      field: read_only_root_filesystem
+      op: equals
+      value: false
+
+  - id: JNS-K8S-008
+    title: Container does not drop ALL Linux capabilities
+    description: >-
+      Container does not configure securityContext.capabilities.drop: ['ALL'], retaining
+      default Linux kernel capabilities unnecessary for application workloads.
+    severity: high
+    resource_type: k8s.container
+    frameworks: ["CIS-K8s-5.2.9", "NSA-CISA-K8s"]
+    remediation: "Add 'securityContext.capabilities.drop: [\"ALL\"]' and only add back explicitly needed capabilities."
+    references:
+      - "https://kubernetes.io/docs/concepts/security/pod-security-standards/#restricted"
+    match:
+      field: drops_all_capabilities
+      op: equals
+      value: false
+
+  - id: JNS-K8S-009
+    title: Pod mounts a hostPath volume
+    description: >-
+      Pod exposes the underlying node filesystem via a 'hostPath' volume, enabling
+      container escape and sensitive host file exfiltration.
+    severity: high
+    resource_type: k8s.pod
+    frameworks: ["CIS-K8s-5.2.10", "NSA-CISA-K8s"]
+    remediation: "Replace hostPath volumes with PersistentVolumeClaims, ConfigMaps, Secrets, or emptyDir."
+    references:
+      - "https://kubernetes.io/docs/concepts/security/pod-security-standards/#baseline"
+    match:
+      field: uses_host_path_volume
+      op: equals
+      value: true
+
+  - id: JNS-K8S-010
+    title: Kubernetes container uses mutable ':latest' or untagged image
+    description: >-
+      Container image omits an explicit version tag or uses ':latest', undermining
+      deployment reproducibility and supply-chain verification.
+    severity: medium
+    resource_type: k8s.container
+    frameworks: ["CIS-K8s-5.5.1", "OWASP-CICD-SEC-8"]
+    remediation: "Pin the container image to an immutable '@sha256:...' digest or explicit version tag."
+    references:
+      - "https://kubernetes.io/docs/concepts/containers/images/"
+    match:
+      field: is_unpinned_latest
+      op: equals
+      value: true
+
+  - id: JNS-K8S-011
+    title: Pod auto-mounts ServiceAccount API token
+    description: >-
+      Pod does not set automountServiceAccountToken=false, unnecessarily mounting a
+      Kubernetes API bearer token into containers that do not call the cluster API.
+    severity: low
+    resource_type: k8s.pod
+    frameworks: ["CIS-K8s-5.1.6", "NSA-CISA-K8s"]
+    remediation: "Set 'automountServiceAccountToken: false' on the Pod spec unless Kubernetes API access is required."
+    references:
+      - "https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/#opt-out-of-api-credential-automounting"
+    match:
+      field: automount_service_account_token
       op: equals
       value: true

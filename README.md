@@ -9,7 +9,7 @@
 
 <div align="center">
 
-### Policy-as-Code & CI/CD Security Gate for GitHub Actions, Dockerfiles, Kubernetes, and Terraform.
+### Policy-as-Code & CI/CD Security Gate for GitHub Actions, Dockerfiles, Docker Compose, Kubernetes, and Terraform.
 
 [![CI](https://github.com/luciano-sparti/janus-gate/actions/workflows/ci.yml/badge.svg)](https://github.com/luciano-sparti/janus-gate/actions/workflows/ci.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/luciano-sparti/janus-gate/badge)](https://scorecard.dev/viewer/?uri=github.com/luciano-sparti/janus-gate)
@@ -24,8 +24,8 @@
 
 ```
 ╭───────────────────────────────────────────────────────────────╮
-│ Janus v0.1.0 — Policy-as-Code & CI/CD Security Gate           │
-│ Target: .  |  Files: 5  |  Resources: 81  |  Rules: 24        │
+│ Janus v0.2.0 — Policy-as-Code & CI/CD Security Gate           │
+│ Target: .  |  Files: 5  |  Resources: 81  |  Rules: 45        │
 │ Findings: CRITICAL 0 · HIGH 0 · MEDIUM 0 · LOW 0 · WAIVED 0   │
 │ Gate Threshold: HIGH  |  Verdict: PASS — Gate Open            │
 ╰───────────────────────────────────────────────────────────────╯
@@ -66,14 +66,15 @@ Instead of turning compliance into a yearly spreadsheet fire drill, Janus evalua
 
 ## 🛡️ Built-in Policy Packs
 
-Janus ships with **24 high-signal declarative YAML rules** across 4 packs, mapped directly to **OWASP CI/CD Top 10**, **CIS Benchmarks**, **SOC2**, **SLSA**, and **NSA/CISA Kubernetes Hardening**:
+Janus ships with **45 high-signal declarative YAML rules** across 5 packs, mapped directly to **OWASP CI/CD Top 10**, **CIS Benchmarks**, **SOC2**, **SLSA**, and **NSA/CISA Kubernetes Hardening**:
 
 | Pack | Rules | Target | Key Checks |
 | :--- | :---: | :--- | :--- |
-| **`owasp-cicd`** | `JNS-GHA-001`..`006` | `.github/workflows/*.yml` | Unpinned third-party actions, missing top-level `permissions`, `write-all` tokens, `pull_request_target` head checkout, untrusted `${{ github.event.* }}` script injection, `persist-credentials` |
-| **`cis-docker`** | `JNS-DOCKER-001`..`006` | `Dockerfile*` | Root final stage (`USER`), `:latest`/untagged `FROM`, hardcoded secrets in `ENV`/`ARG`, `curl \| bash`, remote `ADD`, missing `HEALTHCHECK` |
-| **`cis-k8s`** | `JNS-K8S-001`..`006` | Kubernetes YAML | `privileged: true`, missing `runAsNonRoot: true`, `allowPrivilegeEscalation`, `hostNetwork`/`hostPID`/`hostIPC`, missing CPU/memory limits, wildcard RBAC (`*`) |
-| **`aws-tf`** | `JNS-TF-001`..`006` | Terraform `*.tf` (HCL2) | Wildcard IAM (`Action`/`Resource: "*"`), open SSH/RDP (`0.0.0.0/0`), public S3 ACLs, unencrypted EBS, public/unencrypted RDS, weak CloudTrail logging |
+| **`owasp-cicd`** | `JNS-GHA-001`..`010` | `.github/workflows/*.yml` | Unpinned third-party & `docker://` actions, missing top-level `permissions`, workflow & job `write-all` tokens, `pull_request_target` head checkout, untrusted `${{ github.event.* }}` script injection, `persist-credentials`, self-hosted runners, `toJSON(secrets)` |
+| **`cis-docker`** | `JNS-DOCKER-001`..`009` | `Dockerfile*` | Root final stage (`USER`), `:latest`/untagged `FROM`, hardcoded secrets in `ENV`/`ARG`, `curl \| bash`, remote `ADD`, missing `HEALTHCHECK`, `chmod 777`, `EXPOSE 22/23/3389`, `sudo` in `RUN` |
+| **`cis-compose`** | `JNS-COMPOSE-001`..`006` | `docker-compose*.yml`, `compose*.yml` | `privileged: true`, host `/var/run/docker.sock` mount, host network/PID/IPC namespaces, `:latest`/untagged images, hardcoded `environment` secrets, dangerous `cap_add` |
+| **`cis-k8s`** | `JNS-K8S-001`..`011` | Kubernetes YAML | `privileged: true`, missing `runAsNonRoot: true`, `allowPrivilegeEscalation`, `hostNetwork`/`hostPID`/`hostIPC`, missing CPU/memory limits, wildcard RBAC (`*`), `readOnlyRootFilesystem`, `capabilities.drop: ["ALL"]`, `hostPath` volumes, `:latest` images, `automountServiceAccountToken` |
+| **`aws-tf`** | `JNS-TF-001`..`009` | Terraform `*.tf` (HCL2) | Wildcard IAM (`*` / `service:*` across resources & `data "aws_iam_policy_document"`), open SSH/RDP/all-ports SGs & standalone rules, public S3 ACLs, incomplete S3 Public Access Block, unencrypted EBS, public/unencrypted RDS, weak CloudTrail, EC2 IMDSv2, KMS key rotation |
 
 List every active rule and framework mapping anytime with:
 
@@ -121,20 +122,23 @@ docker run --rm --read-only \
 ```bash
 pip install .
 
-janus init                            # generates a starter .janus.yaml
-janus rules                           # lists all built-in rules & framework mappings
-janus gate .                          # evaluates repo (exit 1 if threshold or waiver fails)
-janus gate . --sarif-out janus.sarif  # Rich terminal summary + SARIF 2.1.0 file
-janus gate . --format json            # machine-readable JSON output
+janus init                                # generates a starter .janus.yaml
+janus validate                            # validates .janus.yaml & custom policy packs
+janus rules                               # lists all 45 built-in rules & framework mappings
+janus gate .                              # evaluates repo (exit 1 if threshold or waiver fails)
+janus gate . --sarif-out janus.sarif      # Rich terminal summary + SARIF 2.1.0 (with suppressions)
+janus gate . --format markdown            # GitHub-Flavored Markdown summary (or --github-summary)
+janus gate . --format json                # machine-readable JSON output
 ```
 
-### 3. Drop into GitHub Actions (with Code Scanning)
+### 3. Drop into GitHub Actions (with Code Scanning & Step Summary)
 
 ```yaml
 - name: Janus Policy-as-Code Gate
-  uses: luciano-sparti/janus-gate@v0.1.0
+  uses: luciano-sparti/janus-gate@v0.2.0
   with:
     target: "."
+    fail-on: "high"
     sarif-out: "janus.sarif"
 
 - name: Upload SARIF to GitHub Code Scanning
@@ -151,15 +155,24 @@ janus gate . --format json            # machine-readable JSON output
 ```yaml
 fail_on: high  # low | medium | high | critical
 fail_on_expired_waivers: true
+require_waiver_expiry: true
+require_waiver_reason: true
+waiver_warn_days: 14
 
 packs:
   - owasp-cicd
   - cis-docker
   - cis-k8s
+  - cis-compose
   - aws-tf
 
 # Optional directory containing custom organization YAML policy packs
 # custom_policies_dir: ./policies
+
+# Directory names or glob patterns to exclude from scanning
+# exclude:
+#   - tests
+#   - infra/legacy/**
 
 # Time-bounded, justified exceptions — expired waivers fail the gate!
 ignore:
@@ -223,7 +236,7 @@ Every tagged release (`v*.*.*`) runs in hardened GitHub Actions runners (SHA-pin
 cosign verify \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-identity-regexp "^https://github.com/luciano-sparti/janus-gate/.github/workflows/release.yml@refs/tags/v" \
-  ghcr.io/luciano-sparti/janus-gate:v0.1.0
+  ghcr.io/luciano-sparti/janus-gate:v0.2.0
 
 # 2. Verify GitHub SLSA build provenance on wheel/sdist
 gh attestation verify janus_gate-*.whl --owner luciano-sparti
