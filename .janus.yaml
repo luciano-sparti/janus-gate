@@ -1,11 +1,15 @@
 # Janus dogfooding configuration — Janus gates its own repository in CI.
 fail_on: high
 fail_on_expired_waivers: true
+require_waiver_expiry: true
+require_waiver_reason: true
+waiver_warn_days: 14
 
 packs:
   - owasp-cicd
   - cis-docker
   - cis-k8s
+  - cis-compose
   - aws-tf
 
 exclude:

@@ -7,7 +7,7 @@ from datetime import date
 from typing import Any
 
 from .config import JanusConfig
-from .models import Finding, PolicyRule, Resource, ScanResult
+from .models import Finding, PolicyRule, Resource, ScanResult, Waiver
 
 _MISSING = object()
 
@@ -104,6 +104,8 @@ def evaluate_resources(
 ) -> ScanResult:
     """Evaluate all loaded policy rules against extracted resources."""
     active_waivers, expired_waivers = config.active_and_expired_waivers(today=today)
+    expiring_soon = config.expiring_soon_waivers(active_waivers, today=today)
+    matched_waivers: set[Waiver] = set()
 
     rules_by_type: dict[str, list[PolicyRule]] = {}
     for rule in rules:
@@ -114,6 +116,8 @@ def evaluate_resources(
         for rule in rules_by_type.get(res.resource_type, ()):
             if evaluate_match(res.attributes, rule.match):
                 waiver = config.match_waiver(rule.id, res.file_path, active_waivers)
+                if waiver is not None:
+                    matched_waivers.add(waiver)
                 findings.append(
                     Finding(
                         rule_id=rule.id,
@@ -128,10 +132,12 @@ def evaluate_resources(
                         remediation=rule.remediation,
                         waived=waiver is not None,
                         waiver_reason=waiver.reason if waiver else None,
+                        references=rule.references,
                     )
                 )
 
     findings.sort(key=lambda f: (-int(f.severity), f.file_path, f.line, f.rule_id))
+    unused_waivers = [w for w in active_waivers if w not in matched_waivers]
 
     return ScanResult(
         target=target,
@@ -140,5 +146,7 @@ def evaluate_resources(
         rules_loaded=len(rules),
         findings=findings,
         expired_waivers=expired_waivers,
+        expiring_soon_waivers=expiring_soon,
+        unused_waivers=unused_waivers,
         parse_errors=list(parse_errors or ()),
     )

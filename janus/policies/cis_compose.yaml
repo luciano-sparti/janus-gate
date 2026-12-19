@@ -1,0 +1,97 @@
+pack: cis-compose
+rules:
+  - id: JNS-COMPOSE-001
+    title: Docker Compose service runs in privileged mode
+    description: >-
+      Service enables 'privileged: true', granting near-complete host device and kernel
+      capability access and breaking container isolation.
+    severity: critical
+    resource_type: compose.service
+    frameworks: ["CIS-Docker-5.4", "SOC2-CC6.1"]
+    remediation: "Remove 'privileged: true' and grant only the minimal Linux capabilities required."
+    references:
+      - "https://docs.docker.com/engine/security/"
+    match:
+      field: privileged
+      op: equals
+      value: true
+
+  - id: JNS-COMPOSE-002
+    title: Docker Compose service mounts the host Docker daemon socket
+    description: >-
+      Mounting /var/run/docker.sock into a container grants full root-equivalent control
+      over the host Docker daemon and every container running on the node.
+    severity: critical
+    resource_type: compose.service
+    frameworks: ["CIS-Docker-5.31", "OWASP-CICD-SEC-2", "CWE-250"]
+    remediation: "Remove the docker.sock bind mount or mediate access through a restricted socket proxy."
+    references:
+      - "https://docs.docker.com/engine/security/protect-access/"
+    match:
+      field: mounts_docker_socket
+      op: equals
+      value: true
+
+  - id: JNS-COMPOSE-003
+    title: Docker Compose service shares host network, PID, or IPC namespace
+    description: >-
+      Service configures network_mode, pid, or ipc to 'host', exposing host sockets,
+      processes, or shared memory segments directly to the container.
+    severity: high
+    resource_type: compose.service
+    frameworks: ["CIS-Docker-5.9", "CIS-Docker-5.15", "CIS-Docker-5.16"]
+    remediation: "Use isolated bridge networks and default container PID/IPC namespaces."
+    references:
+      - "https://docs.docker.com/compose/compose-file/"
+    match:
+      field: uses_host_namespace
+      op: equals
+      value: true
+
+  - id: JNS-COMPOSE-004
+    title: Docker Compose service uses mutable ':latest' or untagged image
+    description: >-
+      Service image reference omits an explicit version tag or uses ':latest', breaking
+      reproducibility and exposing deployments to unreviewed upstream changes.
+    severity: medium
+    resource_type: compose.service
+    frameworks: ["CIS-Docker-4.1", "OWASP-CICD-SEC-8"]
+    remediation: "Pin the image to an explicit version tag and preferably an immutable '@sha256:...' digest."
+    references:
+      - "https://docs.docker.com/reference/dockerfile/#from"
+    match:
+      field: is_unpinned_latest
+      op: equals
+      value: true
+
+  - id: JNS-COMPOSE-005
+    title: Potential secret hardcoded in Docker Compose environment
+    description: >-
+      Service environment declares a literal credential value (password, token, API key,
+      or secret) directly inside the Compose YAML instead of using secrets or env substitution.
+    severity: critical
+    resource_type: compose.service
+    frameworks: ["CIS-Docker-4.10", "SOC2-CC6.1", "CWE-798"]
+    remediation: "Use Docker Compose 'secrets:' or runtime '${VAR}' substitution backed by a secret vault."
+    references:
+      - "https://docs.docker.com/compose/how-tos/use-secrets/"
+    match:
+      field: has_hardcoded_secret_env
+      op: equals
+      value: true
+
+  - id: JNS-COMPOSE-006
+    title: Docker Compose service adds dangerous Linux capabilities
+    description: >-
+      Service adds high-risk Linux capabilities (such as ALL, SYS_ADMIN, NET_ADMIN,
+      SYS_PTRACE, DAC_OVERRIDE, or SYS_MODULE) that enable container escape.
+    severity: high
+    resource_type: compose.service
+    frameworks: ["CIS-Docker-5.3", "SOC2-CC6.1"]
+    remediation: "Drop ALL capabilities and remove privileged entries from 'cap_add'."
+    references:
+      - "https://man7.org/linux/man-pages/man7/capabilities.7.html"
+    match:
+      field: has_dangerous_capabilities
+      op: equals
+      value: true

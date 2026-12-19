@@ -3,12 +3,14 @@ rules:
   - id: JNS-TF-001
     title: AWS IAM policy grants wildcard permissions
     description: >-
-      IAM policy allows '*' Action or '*' Resource, granting excessive privileges and
-      widening blast radius upon credential compromise.
+      IAM policy or aws_iam_policy_document allows '*' or '<service>:*' Action/Resource,
+      granting excessive privileges and widening blast radius upon credential compromise.
     severity: critical
     resource_type: tf.aws_iam_policy
     frameworks: ["CIS-AWS-1.16", "SOC2-CC6.3"]
     remediation: "Scope IAM statements to specific actions and explicit resource ARNs."
+    references:
+      - "https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html#grant-least-privilege"
     match:
       field: has_wildcard
       op: equals
@@ -17,12 +19,14 @@ rules:
   - id: JNS-TF-002
     title: AWS Security Group exposes SSH/RDP or all ports to the internet
     description: >-
-      Security group ingress permits 0.0.0.0/0 or ::/0 on sensitive administrative ports
-      (22, 3389) or all ports.
+      Security group or ingress rule permits 0.0.0.0/0 or ::/0 on sensitive administrative
+      ports (22, 3389) or all ports/protocols.
     severity: critical
     resource_type: tf.aws_security_group
     frameworks: ["CIS-AWS-5.2", "CIS-AWS-5.3", "SOC2-CC6.6"]
     remediation: "Restrict ingress CIDR blocks to corporate/VPN ranges or use AWS SSM Session Manager."
+    references:
+      - "https://docs.aws.amazon.com/vpc/latest/userguide/security-group-rules.html"
     match:
       field: exposes_admin_port_to_world
       op: equals
@@ -37,6 +41,8 @@ rules:
     resource_type: tf.aws_s3_bucket
     frameworks: ["CIS-AWS-2.1.5", "SOC2-CC6.1"]
     remediation: "Set 'acl = \"private\"' and attach aws_s3_bucket_public_access_block."
+    references:
+      - "https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html"
     match:
       field: is_public_acl
       op: equals
@@ -51,6 +57,8 @@ rules:
     resource_type: tf.aws_ebs_volume
     frameworks: ["CIS-AWS-2.2.1", "SOC2-CC6.1"]
     remediation: "Set 'encrypted = true' and optionally specify a customer-managed KMS key."
+    references:
+      - "https://docs.aws.amazon.com/ebs/latest/userguide/ebs-encryption.html"
     match:
       field: encrypted
       op: equals
@@ -65,6 +73,8 @@ rules:
     resource_type: tf.aws_db_instance
     frameworks: ["CIS-AWS-2.3.1", "CIS-AWS-2.3.2", "SOC2-CC6.1"]
     remediation: "Set 'publicly_accessible = false' and 'storage_encrypted = true'."
+    references:
+      - "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Overview.Encryption.html"
     match:
       any_of:
         - field: publicly_accessible
@@ -82,6 +92,8 @@ rules:
     resource_type: tf.aws_cloudtrail
     frameworks: ["CIS-AWS-3.2", "CIS-AWS-3.7", "SOC2-CC7.2"]
     remediation: "Set 'enable_log_file_validation = true' and configure 'kms_key_id'."
+    references:
+      - "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-log-file-validation-intro.html"
     match:
       any_of:
         - field: enable_log_file_validation
@@ -90,3 +102,51 @@ rules:
         - field: has_kms_key
           op: equals
           value: false
+
+  - id: JNS-TF-007
+    title: AWS S3 Public Access Block is incomplete
+    description: >-
+      aws_s3_bucket_public_access_block does not enable all four public-access guardrails
+      (block_public_acls, block_public_policy, ignore_public_acls, restrict_public_buckets).
+    severity: high
+    resource_type: tf.aws_s3_public_access_block
+    frameworks: ["CIS-AWS-2.1.4", "SOC2-CC6.1"]
+    remediation: "Set all four boolean flags on aws_s3_bucket_public_access_block to true."
+    references:
+      - "https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html"
+    match:
+      field: blocks_all_public_access
+      op: equals
+      value: false
+
+  - id: JNS-TF-008
+    title: AWS EC2 instance does not enforce IMDSv2
+    description: >-
+      EC2 instance does not set metadata_options.http_tokens = 'required', leaving instance
+      role credentials exposed to SSRF attacks via IMDSv1.
+    severity: high
+    resource_type: tf.aws_instance
+    frameworks: ["CIS-AWS-5.6", "OWASP-SSRF", "SOC2-CC6.1"]
+    remediation: "Add 'metadata_options { http_tokens = \"required\" }' to aws_instance."
+    references:
+      - "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/configuring-instance-metadata-service.html"
+    match:
+      field: requires_imdsv2
+      op: equals
+      value: false
+
+  - id: JNS-TF-009
+    title: AWS KMS key does not enable automatic key rotation
+    description: >-
+      Customer-managed KMS key does not set enable_key_rotation = true, preventing automatic
+      annual cryptographic key material rotation.
+    severity: medium
+    resource_type: tf.aws_kms_key
+    frameworks: ["CIS-AWS-3.6", "SOC2-CC6.1"]
+    remediation: "Set 'enable_key_rotation = true' on aws_kms_key."
+    references:
+      - "https://docs.aws.amazon.com/kms/latest/developerguide/rotate-keys.html"
+    match:
+      field: enable_key_rotation
+      op: equals
+      value: false

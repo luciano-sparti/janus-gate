@@ -29,6 +29,8 @@ def render_json(
             "active_findings": len(result.active_findings),
             "waived_findings": len(result.waived_findings),
             "expired_waivers": len(result.expired_waivers),
+            "expiring_soon_waivers": len(result.expiring_soon_waivers),
+            "unused_waivers": len(result.unused_waivers),
         },
         "findings": [
             {
@@ -42,6 +44,7 @@ def render_json(
                 "line": f.line,
                 "resource_name": f.resource_name,
                 "remediation": f.remediation,
+                "references": list(f.references),
                 "waived": f.waived,
                 "waiver_reason": f.waiver_reason,
             }
@@ -55,6 +58,24 @@ def render_json(
                 "reason": w.reason,
             }
             for w in result.expired_waivers
+        ],
+        "expiring_soon_waivers": [
+            {
+                "rule_id": w.rule_id,
+                "path": w.path,
+                "expires": w.expires,
+                "reason": w.reason,
+            }
+            for w in result.expiring_soon_waivers
+        ],
+        "unused_waivers": [
+            {
+                "rule_id": w.rule_id,
+                "path": w.path,
+                "expires": w.expires,
+                "reason": w.reason,
+            }
+            for w in result.unused_waivers
         ],
         "parse_errors": result.parse_errors,
     }

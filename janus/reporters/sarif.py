@@ -17,53 +17,67 @@ _SECURITY_SCORE: dict[Severity, str] = {
 
 
 def render_sarif(result: ScanResult, rules: list[PolicyRule]) -> str:
-    """Render active findings into a valid SARIF 2.1.0 document."""
+    """Render findings (with SARIF 2.1.0 suppressions for waived items) into valid SARIF 2.1.0."""
     rule_index = {rule.id: rule for rule in rules}
 
     sarif_rules: list[dict[str, Any]] = []
     for rule in rules:
-        sarif_rules.append(
-            {
-                "id": rule.id,
-                "name": rule.id,
-                "shortDescription": {"text": rule.title},
-                "fullDescription": {"text": rule.description},
-                "help": {
-                    "text": rule.remediation or rule.description,
-                    "markdown": (
-                        f"**{rule.title}**\n\n{rule.description}\n\n"
-                        f"**Remediation:** {rule.remediation}\n\n"
-                        f"**Frameworks:** {', '.join(rule.frameworks)}"
-                    ),
-                },
-                "defaultConfiguration": {"level": rule.severity.sarif_level},
-                "properties": {
-                    "tags": ["security", rule.pack, *rule.frameworks],
-                    "security-severity": _SECURITY_SCORE[rule.severity],
-                    "precision": "high",
-                },
-            }
-        )
+        md_parts = [
+            f"**{rule.title}**",
+            rule.description,
+            f"**Remediation:** {rule.remediation}",
+            f"**Frameworks:** {', '.join(rule.frameworks)}",
+        ]
+        if rule.references:
+            refs_md = "\n".join(f"- {ref}" for ref in rule.references)
+            md_parts.append(f"**References:**\n{refs_md}")
+
+        rule_obj: dict[str, Any] = {
+            "id": rule.id,
+            "name": rule.id,
+            "shortDescription": {"text": rule.title},
+            "fullDescription": {"text": rule.description},
+            "help": {
+                "text": rule.remediation or rule.description,
+                "markdown": "\n\n".join(md_parts),
+            },
+            "defaultConfiguration": {"level": rule.severity.sarif_level},
+            "properties": {
+                "tags": ["security", rule.pack, *rule.frameworks],
+                "security-severity": _SECURITY_SCORE[rule.severity],
+                "precision": "high",
+            },
+        }
+        if rule.references:
+            rule_obj["helpUri"] = rule.references[0]
+        sarif_rules.append(rule_obj)
 
     sarif_results: list[dict[str, Any]] = []
-    for f in result.active_findings:
+    for f in result.findings:
         if f.rule_id not in rule_index:
             continue
-        sarif_results.append(
-            {
-                "ruleId": f.rule_id,
-                "level": f.severity.sarif_level,
-                "message": {"text": f"{f.title} ({f.resource_name}). Fix: {f.remediation}"},
-                "locations": [
-                    {
-                        "physicalLocation": {
-                            "artifactLocation": {"uri": f.file_path},
-                            "region": {"startLine": max(f.line, 1)},
-                        }
+        item: dict[str, Any] = {
+            "ruleId": f.rule_id,
+            "level": f.severity.sarif_level,
+            "message": {"text": f"{f.title} ({f.resource_name}). Fix: {f.remediation}"},
+            "locations": [
+                {
+                    "physicalLocation": {
+                        "artifactLocation": {"uri": f.file_path},
+                        "region": {"startLine": max(f.line, 1)},
                     }
-                ],
-            }
-        )
+                }
+            ],
+        }
+        if f.waived:
+            item["suppressions"] = [
+                {
+                    "kind": "inSource",
+                    "status": "accepted",
+                    "justification": f.waiver_reason or "Waived in .janus.yaml",
+                }
+            ]
+        sarif_results.append(item)
 
     sarif_doc: dict[str, Any] = {
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",

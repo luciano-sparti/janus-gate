@@ -90,6 +90,7 @@ class Finding:
     remediation: str
     waived: bool = False
     waiver_reason: str | None = None
+    references: tuple[str, ...] = ()
 
 
 @dataclass
@@ -102,6 +103,8 @@ class ScanResult:
     rules_loaded: int = 0
     findings: list[Finding] = field(default_factory=list)
     expired_waivers: list[Waiver] = field(default_factory=list)
+    expiring_soon_waivers: list[Waiver] = field(default_factory=list)
+    unused_waivers: list[Waiver] = field(default_factory=list)
     parse_errors: list[str] = field(default_factory=list)
 
     @property

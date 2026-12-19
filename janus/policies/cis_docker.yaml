@@ -9,6 +9,8 @@ rules:
     resource_type: docker.stage
     frameworks: ["CIS-Docker-4.1", "SOC2-CC6.1"]
     remediation: "Create a dedicated non-root user and add 'USER <non-root-uid>' before ENTRYPOINT/CMD."
+    references:
+      - "https://docs.docker.com/develop/develop-images/dockerfile_best-practices/#user"
     match:
       all_of:
         - field: is_final
@@ -27,6 +29,8 @@ rules:
     resource_type: docker.from
     frameworks: ["CIS-Docker-4.1", "OWASP-CICD-SEC-8"]
     remediation: "Pin the base image to an explicit version tag and ideally a '@sha256:...' digest."
+    references:
+      - "https://docs.docker.com/reference/dockerfile/#from"
     match:
       field: is_unpinned_latest
       op: equals
@@ -41,6 +45,8 @@ rules:
     resource_type: docker.env
     frameworks: ["CIS-Docker-4.10", "SOC2-CC6.1", "CWE-798"]
     remediation: "Remove hardcoded secrets; use BuildKit '--mount=type=secret' or runtime secret injection."
+    references:
+      - "https://docs.docker.com/build/building/secrets/"
     match:
       all_of:
         - field: has_secret_name
@@ -59,6 +65,8 @@ rules:
     resource_type: docker.run
     frameworks: ["OWASP-CICD-SEC-8", "CWE-829"]
     remediation: "Download artifacts explicitly, verify SHA-256 checksums or signatures, then execute."
+    references:
+      - "https://owasp.org/www-project-top-10-ci-cd-security-risks/CICD-SEC-08-Ungoverned-Usage-of-3rd-Party-Services"
     match:
       field: pipes_remote_to_shell
       op: equals
@@ -73,6 +81,8 @@ rules:
     resource_type: docker.add
     frameworks: ["CIS-Docker-4.9"]
     remediation: "Use COPY for local files, or RUN curl/wget with checksum verification for remote assets."
+    references:
+      - "https://docs.docker.com/develop/develop-images/dockerfile_best-practices/#add-or-copy"
     match:
       field: uses_remote_url
       op: equals
@@ -87,6 +97,8 @@ rules:
     resource_type: docker.stage
     frameworks: ["CIS-Docker-4.6"]
     remediation: "Add a lightweight HEALTHCHECK instruction (or waive in .janus.yaml for short-lived CLI containers)."
+    references:
+      - "https://docs.docker.com/reference/dockerfile/#healthcheck"
     match:
       all_of:
         - field: is_final
@@ -95,3 +107,51 @@ rules:
         - field: has_healthcheck
           op: equals
           value: false
+
+  - id: JNS-DOCKER-007
+    title: World-writable permissions (chmod 777) in Dockerfile RUN
+    description: >-
+      RUN instruction sets world-writable permissions (777 / a+rwx), allowing any unprivileged
+      process inside the container to tamper with files or executables.
+    severity: high
+    resource_type: docker.run
+    frameworks: ["CIS-Docker-4.1", "CWE-732"]
+    remediation: "Apply least-privilege permissions (e.g., chmod 755 for executables, 644/600 for files) and chown explicitly."
+    references:
+      - "https://cwe.mitre.org/data/definitions/732.html"
+    match:
+      field: uses_chmod_777
+      op: equals
+      value: true
+
+  - id: JNS-DOCKER-008
+    title: Sensitive administrative port (SSH/Telnet/RDP) exposed in Dockerfile
+    description: >-
+      Dockerfile exposes port 22, 23, or 3389, indicating an interactive remote-access daemon
+      running inside the container image.
+    severity: high
+    resource_type: docker.expose
+    frameworks: ["CIS-Docker-5.6", "SOC2-CC6.6"]
+    remediation: "Remove SSH/Telnet/RDP daemons and EXPOSE 22/23/3389; inspect containers via 'docker exec' or 'kubectl exec'."
+    references:
+      - "https://docs.docker.com/reference/dockerfile/#expose"
+    match:
+      field: is_admin_port
+      op: equals
+      value: true
+
+  - id: JNS-DOCKER-009
+    title: Use of sudo inside Dockerfile RUN instruction
+    description: >-
+      Invoking 'sudo' in Dockerfile builds is unnecessary and increases attack surface by
+      encouraging SUID privilege-escalation binaries inside the final image.
+    severity: medium
+    resource_type: docker.run
+    frameworks: ["CIS-Docker-4.8", "CWE-250"]
+    remediation: "Run build setup before switching to a non-root USER and avoid installing sudo in container images."
+    references:
+      - "https://docs.docker.com/develop/develop-images/dockerfile_best-practices/#user"
+    match:
+      field: uses_sudo
+      op: equals
+      value: true
